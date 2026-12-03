@@ -256,6 +256,10 @@ section{padding-block:104px}
 .field input:focus,.field textarea:focus,.field select:focus{outline:none;border-color:var(--cyan);background:#fff;box-shadow:0 0 0 4px rgba(45,169,206,.15)}
 .form .btn{width:100%;justify-content:center;margin-top:6px}
 .form-note{margin-top:14px;font-size:13px;color:var(--slate);text-align:center}
+.form .btn:disabled{opacity:.7;cursor:wait;transform:none}
+.form-error{display:none;margin-top:14px;padding:12px 14px;border-radius:12px;background:#FDECEA;color:#9B2C24;font-size:14px;text-align:center}
+.form-error.show{display:block}.form-error a{color:inherit;font-weight:600;text-decoration:underline}
+.hp{position:absolute!important;left:-9999px!important;width:1px;height:1px;overflow:hidden}
 .sent{display:none;text-align:center;padding:40px 10px}
 .sent .ico{margin:0 auto 18px;width:64px;height:64px;border-radius:50%}
 .form.done form{display:none}.form.done .sent{display:block}
@@ -645,6 +649,9 @@ a.post:hover{transform:translateY(-4px);box-shadow:var(--shadow);border-color:#c
 
     <div class="form reveal" id="formCard">
       <form id="leadForm" novalidate>
+        <input type="hidden" name="access_key" value="2cfee4c9-3a8b-465a-bdad-e8a64cee6c9a">
+        <input type="hidden" name="from_name" value="Kumowiz Website">
+        <div class="hp" aria-hidden="true"><label for="fBot">Leave this empty</label><input type="checkbox" id="fBot" name="botcheck" tabindex="-1" autocomplete="off"></div>
         <h3>Tell us about your project</h3>
         <p>We typically respond within one business day.</p>
         <div class="row">
@@ -664,12 +671,13 @@ a.post:hover{transform:translateY(-4px);box-shadow:var(--shadow);border-color:#c
         </div>
         <div class="field"><label for="fSummary">Project summary</label><textarea id="fSummary" name="summary" required placeholder="What are you building, and where can we help?"></textarea></div>
         <button class="btn btn-primary" type="submit">Send Message <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        <div class="form-error" id="formError" role="alert">Sorry, your message couldn't be sent. Please email us at <a href="mailto:reachus@kumowiz.com">reachus@kumowiz.com</a>.</div>
         <div class="form-note">Your details stay confidential. NDA available on request.</div>
       </form>
       <div class="sent">
         <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg></div>
         <h3>Thank you!</h3>
-        <p style="color:var(--slate);margin-top:8px">Your email app should open with your message ready to send to reachus@kumowiz.com.</p>
+        <p style="color:var(--slate);margin-top:8px">Your message has been sent. We'll be in touch within one business day.</p>
       </div>
     </div>
   </div>
@@ -789,14 +797,22 @@ document.getElementById('blogGrid').innerHTML=blogs.map(b=>{
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.12});
 document.querySelectorAll('.reveal').forEach((el,i)=>{el.style.transitionDelay=(i%3)*80+'ms';io.observe(el)});
 
-/* ---------- lead form (opens email client; swap for your backend/CRM) ---------- */
-document.getElementById('leadForm').addEventListener('submit',e=>{
+/* ---------- lead form (sent via Web3Forms to reachus@kumowiz.com) ---------- */
+document.getElementById('leadForm').addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target;
   if(!f.checkValidity()){f.reportValidity();return}
-  const d=Object.fromEntries(new FormData(f));
-  const body=`Name: ${d.name}\nEmail: ${d.email}\nCompany: ${d.company}\nInterested in: ${d.model}\n\n${d.summary}`;
-  location.href=`mailto:reachus@kumowiz.com?subject=${encodeURIComponent('Project enquiry — '+(d.company||d.name))}&body=${encodeURIComponent(body)}`;
-  document.getElementById('formCard').classList.add('done');
+  const btn=f.querySelector('button[type=submit]'),label=btn.innerHTML,err=document.getElementById('formError');
+  err.classList.remove('show');btn.disabled=true;btn.textContent='Sending…';
+  const fd=new FormData(f),d=Object.fromEntries(fd);
+  fd.set('subject','Project enquiry — '+(d.company||d.name));
+  fd.set('replyto',d.email);
+  try{
+    const r=await fetch('https://api.web3forms.com/submit',{method:'POST',headers:{Accept:'application/json'},body:fd});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||!j.success)throw new Error(j.message||r.status);
+    f.reset();document.getElementById('formCard').classList.add('done');
+  }catch(x){err.classList.add('show')}
+  finally{btn.disabled=false;btn.innerHTML=label}
 });
 document.getElementById('yr').textContent=new Date().getFullYear();
 
